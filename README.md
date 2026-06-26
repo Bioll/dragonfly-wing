@@ -16,7 +16,20 @@
   └─ 08_render.py          STL 着色渲染(matplotlib,无需GL)   -> 03_cad/render.png
   └─ 09_flap_anim.py       扇动动画(翅根拍打+俯仰+被动扭转)   -> 03_cad/flap.gif
   └─ 10_build_print.py     放大+加厚+布尔合并的可打印实体      -> 03_cad/forewing_print.stl
+  └─ 11_topopt.py          2D面内拓扑优化(SIMP)               -> 04_topopt/topopt_result.png
+  └─ 12_topopt_plate.py    板弯曲拓扑优化(ACM板单元,SIMP)      -> 04_topopt/topopt_plate_result.png
 ```
+
+## 纯线条翅脉模型
+- `03_cad/vein_lines.png` — 全是线的翅脉模型(黑线白底, 200dpi)
+- `03_cad/forewing_veins.dxf` — 可编辑矢量线模型(CAD导入即此线稿)
+
+## 拓扑优化 (04_topopt)
+设计域=翅膀平面, 翅根固支, 分布载荷, 目标=最小柔度 s.t. 体积分数(SIMP密度法)。
+- `11_topopt.py`: 2D面内(悬臂类比), 柔度↓~10倍, 布局呈类翅脉分叉桁架
+- `12_topopt_plate.py`: **板弯曲**(ACM Kirchhoff板单元, 3自由度/节点 w/θx/θy,
+  均布压力), 更贴合真实翅膀面外受弯 -> 翼梁/翼肋式布局
+参数在脚本顶部: `volfrac/penal/rmin/nelx/nely`
 
 ## 网络清理 (04 内置)
 - **去膜外残字**: 丢弃中点落在翅膜轮廓外的多段线
