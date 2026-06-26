@@ -15,7 +15,19 @@
   └─ 07_build_step.py      翅脉=圆柱链+关节球, 实体compound  -> 03_cad/forewing.step
   └─ 08_render.py          STL 着色渲染(matplotlib,无需GL)   -> 03_cad/render.png
   └─ 09_flap_anim.py       扇动动画(翅根拍打+俯仰+被动扭转)   -> 03_cad/flap.gif
+  └─ 10_build_print.py     放大+加厚+布尔合并的可打印实体      -> 03_cad/forewing_print.stl
 ```
+
+## 网络清理 (04 内置)
+- **去膜外残字**: 丢弃中点落在翅膜轮廓外的多段线
+- **补断口**: 端点间距 2.5–7px 的真实断缝用连接线桥接(跳过重合交点)
+- **连续翅缘**: 翅膜掩膜轮廓经 开/闭运算+简化 平滑成一条闭合环, 存入 npz 供下游统一使用
+
+## 3D 打印件 (forewing_print.stl)
+真实翅(47mm,膜0.04mm)太薄无法打印。打印版: 放大到**150mm**翼展,
+翅脉加粗(主1.8/次1.2/横0.8mm直径)、翅膜加厚到0.6mm, **manifold 布尔合并成单一水密实体**。
+- 151.8×41.6×1.8mm, 单一 watertight 实体, 树脂约 4.2 cm³
+- 树脂/SLA 直接切片(Chitubox/Lychee)。参数在脚本顶部 `PRINT_SPAN/R_*/MEMBRANE_T`
 
 ## 扇动动画 (flap.gif)
 蜻蜓翅是**刚性翅脉膜,无内部肌肉/关节,不像鸟翅折叠** (古翅类,连停歇都折不起来)。

@@ -57,14 +57,9 @@ for xy, e in zip(polylines, xext):
             pass
 print(f"vein solids: {len(solids)}, {n_fail} failed, {time.time()-t0:.1f}s")
 
-# membrane (eroded silhouette -> thin extrusion)
-kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))
-eroded = cv2.erode(wing_mask.astype(np.uint8), kern)
-cnts, _ = cv2.findContours(eroded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-cnt = max(cnts, key=cv2.contourArea).squeeze(1).astype(np.float32)
-cnt = cv2.approxPolyDP(cnt, 1.5, True).squeeze(1)
+# membrane (clean continuous outline from step 4 -> thin extrusion)
 mem = (cq.Workplane("XY")
-       .polyline([(float(x), float(y)) for x, y in to_mm(cnt)]).close()
+       .polyline([(float(x), float(y)) for x, y in to_mm(net["outline"])]).close()
        .extrude(MEMBRANE_T).translate((0, 0, -MEMBRANE_T / 2)))
 solids.extend(mem.solids().vals())
 print(f"+ membrane -> {len(solids)} total solids")

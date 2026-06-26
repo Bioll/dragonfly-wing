@@ -9,9 +9,11 @@
 from pathlib import Path
 import numpy as np
 from PIL import Image
+import cv2
 import sknw
 import networkx as nx
-from shapely.geometry import LineString
+from scipy.spatial import cKDTree
+from shapely.geometry import LineString, Polygon, Point
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -78,12 +80,57 @@ for u, v, data in graph.edges(data=True):
         total_len += edge_len(xy[:, ::-1])
 
 print(f"polylines: {len(polylines)}, total length: {total_len:.0f} px")
-vsum = sum(len(p) for p in polylines)
-print(f"total vertices: {vsum}")
 
-# --- save network (object array of (N,2) arrays) ---
+# === post-process: drop exterior text, snap gaps, add continuous margin ===
+SNAP_PX = 7         # bridge broken-vein gaps shorter than this
+wing_mask = np.asarray(Image.open(ROOT / "01_vectorize" / "wing_mask.png").convert("L")) > 128
+kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))     # undo ~11px dilation
+eroded = cv2.erode(wing_mask.astype(np.uint8), kern)
+cnts, _ = cv2.findContours(eroded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+raw = max(cnts, key=cv2.contourArea).squeeze(1).astype(float)
+# smooth: open (shave neck-connected bumps) then close (fill notches) -> clean edge
+poly = Polygon(raw).buffer(-9).buffer(15).buffer(-6).simplify(2.5)
+if poly.geom_type == "MultiPolygon":
+    poly = max(poly.geoms, key=lambda g: g.area)
+outline = np.asarray(poly.exterior.coords)
+wing_poly = poly.buffer(2.0)
+
+# (b) drop polylines whose midpoint is outside the membrane (label remnants)
+inside = [p for p in polylines if wing_poly.contains(Point(*p[len(p) // 2]))]
+print(f"  exterior/text drop: {len(polylines)} -> {len(inside)}")
+polylines = inside
+
+# (a) snap GENUINE broken gaps: connect an endpoint to its nearest endpoint of
+#     another polyline, only if 2.5px < gap < SNAP_PX (coincident junctions
+#     sit at ~0px and are skipped, so we don't re-link existing junctions).
+ends = np.array([p[k] for p in polylines for k in (0, -1)])
+owner = np.array([i for i in range(len(polylines)) for _ in (0, 1)])
+tree = cKDTree(ends)
+used = set(); conn = 0
+for i, e in enumerate(ends):
+    dd, jj = tree.query(e, k=6)
+    for d, j in zip(dd, jj):
+        if j == i or owner[j] == owner[i] or not (2.5 < d < SNAP_PX):
+            continue
+        key = (min(i, j), max(i, j))
+        if key in used:
+            continue
+        used.add(key)
+        polylines.append(np.array([ends[i], ends[j]])); conn += 1
+        break
+print(f"  gap connectors added: {conn}")
+
+# (c) continuous wing margin as one closed loop
+polylines.append(outline.copy())
+print("  added continuous margin loop")
+
+vsum = sum(len(p) for p in polylines)
+print(f"final: {len(polylines)} polylines, {vsum} vertices")
+
+# --- save network (+ clean outline for downstream models) ---
 np.savez(outdir / "vein_network.npz",
          polylines=np.array(polylines, dtype=object),
+         outline=outline,
          img_h=skel.shape[0], img_w=skel.shape[1])
 
 # --- vector preview (y flipped to normal orientation) ---

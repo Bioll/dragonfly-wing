@@ -66,13 +66,8 @@ for xy, L in zip(polylines, lens):
         n_fail += 1
 print(f"tubes: {len(meshes)} built ({n_main} main), {n_fail} failed")
 
-# ---- membrane: wing silhouette (undo the 11px dilation) -> extruded sheet ----
-kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))   # ~11px radius
-eroded = cv2.erode(wing_mask.astype(np.uint8), kern)
-cnts, _ = cv2.findContours(eroded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-cnt = max(cnts, key=cv2.contourArea).squeeze(1).astype(float)
-cnt = cv2.approxPolyDP(cnt.astype(np.float32), 1.5, True).squeeze(1)
-poly_mm = Polygon(to_mm(cnt)).buffer(0)
+# ---- membrane: clean continuous outline (from step 4) -> extruded sheet ----
+poly_mm = Polygon(to_mm(net["outline"])).buffer(0)
 membrane = trimesh.creation.extrude_polygon(poly_mm, height=MEMBRANE_T)
 membrane.apply_translation([0, 0, -MEMBRANE_T / 2])
 meshes.append(membrane)
