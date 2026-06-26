@@ -1,0 +1,65 @@
+# 蜻蜓翅膀建模 (dragonfly wing modeling)
+
+从真实标本照片逆向出**前翅真实翅脉拓扑**的几何，导出 DXF 供 SolidWorks/CATIA 建模。
+
+## 流水线
+
+```
+真实标本照片 (00_reference)
+  └─ 01_crop_forewing.py   裁出前翅                      -> 01_vectorize/forewing_crop.png
+  └─ 03_clean_skeleton.py  去彩色标注/虫体/文字 + 二值化  -> 01_vectorize/skeleton_clean*.png
+                           + 翅膜掩膜 + 骨架化(翅脉中心线)
+  └─ 04_vectorize.py       骨架->图->剪枝->简化->多段线    -> 02_curves/vein_network.npz
+  └─ 05_export_dxf.py      翻转Y + 缩放(mm) + 导出         -> 03_cad/forewing_veins.dxf
+  └─ 06_build_stl.py       翅脉分级扫掠成管 + 翅膜薄片(网格) -> 03_cad/forewing.stl
+  └─ 07_build_step.py      翅脉=圆柱链+关节球, 实体compound  -> 03_cad/forewing.step
+  └─ 08_render.py          STL 着色渲染(matplotlib,无需GL)   -> 03_cad/render.png
+  └─ 09_flap_anim.py       扇动动画(翅根拍打+俯仰+被动扭转)   -> 03_cad/flap.gif
+```
+
+## 扇动动画 (flap.gif)
+蜻蜓翅是**刚性翅脉膜,无内部肌肉/关节,不像鸟翅折叠** (古翅类,连停歇都折不起来)。
+所有驱动在**翅根**: 上下拍打(stroke,绕弦轴) + 俯仰羽化(pitch,绕展轴)。
+动画再叠加**被动展向扭转**(翅尖比翅根多扭~22°,随拍打相位变化)模拟气动弹性变形。
+左右一对前翅对称扇动。参数在脚本顶部: `STROKE_AMP/PITCH_AMP/TWIST_AMP/N_FRAMES`。
+
+> STEP 翅脉用「逐段圆柱+关节球」拼成(makeCylinder/makeSphere), 而非 sweep——
+> sweep(Frenet) 在直段/拐点数值发散会让管炸飞; 圆柱链零失败、快(0.1s)、包围盒正确。
+
+## 3D 模型 (阶段 04)
+- 翅脉按**翼展方向(x)跨度**分级 -> 管半径: 主脉 0.16 / 次脉 0.09 / 横脉 0.05 mm
+- 翅膜 = 翅膜掩膜轮廓(消除11px膨胀) 拉伸成 0.04mm 薄片
+- `forewing.stl` (网格, 可看/打印/进FEA), `forewing.step` (实体多体, SolidWorks/CATIA导入)
+- 尺寸 ~47.7 × 12.6 × 0.32 mm
+
+> 注：`02_skeletonize.py` 是 03 的早期版本，已被 03 取代，保留作参考。
+
+## 参考图
+- `00_reference/wing_structure.png` — 真实蜻蜓标本(前后翅,白底), Wikimedia Commons。
+  本流水线用其**前翅**。
+- `00_reference/anax_venation.jpg` — Ris(1921) Anax ephippiger 翅脉线描图(备选)。
+
+## 运行
+```bash
+.venv/Scripts/python.exe scripts/01_crop_forewing.py
+.venv/Scripts/python.exe scripts/03_clean_skeleton.py
+.venv/Scripts/python.exe scripts/04_vectorize.py
+.venv/Scripts/python.exe scripts/05_export_dxf.py
+```
+
+## 关键参数
+- `03`: `LEFT_MASK_X`(虫体掩膜), `TEXT_BOXES`(文字框), `DILATE_PX`(翅膜掩膜膨胀),
+  自适应阈值 `blockSize/C`, `closing(disk(2))`(桥接断脉)
+- `04`: `MIN_COMP_LEN`(丢弃小连通分量), `SPUR_LEN`(剪短刺), `SIMPLIFY`(DP简化容差)
+- `05`: `TARGET_LEN_MM`(前翅目标长度, 当前 47mm)
+
+## 当前结果
+- 前翅 ~47 × 12.4 mm, 2035 条多段线, ~4500 顶点
+- `03_cad/forewing_veins.dxf` (R2010, 单位mm, 图层 VEINS)
+- 残留: 翅尖外极小 "R"/"R3" 标注碎片, CAD 内可手动删除
+
+## 下一步 (CAD, 阶段 03→04)
+1. SolidWorks 导入 DXF 为草图(XY平面), 删除翅尖残字
+2. 翅脉分级给截面: 主纵脉(C/Sc/R/M/Cu/A) 粗, 横脉细 -> 沿样条扫掠成 3D 翅脉
+3. 翅室间补曲面(膜), 设薄壳厚度
+4. (可选) 转入 FEA: 翅脉按梁/桁架, 膜按壳; 做静力/模态/疲劳-相场裂纹

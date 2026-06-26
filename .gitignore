@@ -1,0 +1,10 @@
+# local virtual env (1.3 GB — never commit)
+.venv/
+
+# python
+__pycache__/
+*.pyc
+
+# temp inspection images
+**/_frame_*.png
+**/_chk*.png
